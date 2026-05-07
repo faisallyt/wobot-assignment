@@ -8,7 +8,6 @@ if(
     throw new Error('PostgreSQL configuration variables are not defined in environment variables');
 }
 
-console.log('PG connecting to:', process.env.PG_HOST, process.env.PG_PORT, process.env.PG_DATABASE);
 
 export const pool= new Pool({
     host: process.env.PG_HOST,
