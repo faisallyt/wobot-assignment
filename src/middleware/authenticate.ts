@@ -4,7 +4,7 @@ import jwt, {JwtPayload} from "jsonwebtoken";
 export function authenticate(req:Request, res:Response,next:NextFunction):void{
    const authHeader= req.headers.authorization;
 
-   if(!authHeader?.startsWith('Bearer')){
+   if(!authHeader?.startsWith('Bearer ')){
     res.status(401).json({message:'Missing or invalid authorization header'});
     return;
    }
