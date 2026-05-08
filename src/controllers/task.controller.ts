@@ -64,45 +64,62 @@ export async function createTask(req:Request, res:Response):Promise<void>{
 }
 
 
-export async function getTasks(req:Request,res:Response):Promise<void>{
-    const {projectId}=req.params;
-    const {status,priority,assigned_to}=req.query as Record<string,string| undefined>;
+export async function getTasks(req: Request, res: Response): Promise<void> {
+  const { projectId } = req.params;
+  const { status, priority, assigned_to, page, limit } = req.query as Record<string, string | undefined>;
 
-    //Build query dynamically based on which filters are provided 
-    const conditions: string[]=['project_id=$1'];
-    const values: unknown[]=[projectId];
-    let idx=2;
+  // Build query dynamically based on which filters are provided
+  const conditions: string[] = ['project_id = $1'];
+  const values: unknown[] = [projectId];
+  let idx = 2;
 
-    if(status){
-        conditions.push(`status= $${idx++}`);
-        values.push(status);
-    }
+  if (status) {
+    conditions.push(`status = $${idx++}`);
+    values.push(status);
+  }
+  if (priority) {
+    conditions.push(`priority = $${idx++}`);
+    values.push(priority);
+  }
+  if (assigned_to) {
+    conditions.push(`assigned_to = $${idx++}`);
+    values.push(assigned_to);
+  }
 
-    if(priority){
-        conditions.push(`priority = $${idx++}`);
-        values.push(priority);
-    }
+  const pageNum = Math.max(1, parseInt(page ?? '1', 10));
+  const limitNum = Math.min(100, Math.max(1, parseInt(limit ?? '10', 10)));
+  const offset = (pageNum - 1) * limitNum;
 
-    if(assigned_to){
-        conditions.push(`assigned_to = $${idx++}`);
-        values.push(assigned_to);
-    }
+  // Run count and data queries in parallel for efficiency
+  const [countResult, dataResult] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*) FROM tasks WHERE ${conditions.join(' AND ')}`,
+      values
+    ),
+    pool.query(
+      `SELECT * FROM tasks WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+      [...values, limitNum, offset]
+    ),
+  ]);
 
+  const total = parseInt(countResult.rows[0].count, 10);
 
-    const {rows}= await pool.query(
-        `SELECT * FROM tasks WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC`,
-        values
-    );
+  const tasks = await Promise.all(
+    dataResult.rows.map(async (task) => ({
+      ...task,
+      assignee: await resolveAssignee(task.assigned_to),
+    }))
+  );
 
-
-    const tasks= await Promise.all(
-        rows.map(async (task)=>({
-            ...task,
-            assignee:await resolveAssignee(task.assigned_to),
-        }))
-    );
-
-    res.json(tasks);
+  res.json({
+    data: tasks,
+    pagination: {
+      total,
+      page: pageNum,
+      limit: limitNum,
+      totalPages: Math.ceil(total / limitNum),
+    },
+  });
 }
 
 
