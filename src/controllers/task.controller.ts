@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import { pool } from '../config/postgres';
 import { User } from '../models/User';
 
+const VALID_STATUSES = ['todo', 'in_progress', 'done'];
+const VALID_PRIORITIES = ['low', 'medium', 'high'];
 
 // Resolves a MongoDB user _id to name + email for API responses 
 
@@ -30,6 +32,15 @@ export async function createTask(req:Request, res:Response):Promise<void>{
     if(!title){
         res.status(400).json({message:'title is required'});
         return ;
+    }
+
+      if (status && !VALID_STATUSES.includes(status)) {
+        res.status(400).json({ message: `status must be one of: ${VALID_STATUSES.join(', ')}` });
+        return;
+    }
+    if (priority && !VALID_PRIORITIES.includes(priority)) {
+        res.status(400).json({ message: `priority must be one of: ${VALID_PRIORITIES.join(', ')}` });
+        return;
     }
 
     const projectCheck=await pool.query(
@@ -133,6 +144,16 @@ export async function updateTask( req:Request, res:Response):Promise<void>{
         assigned_to?: string;
         due_date?: string;
     };
+
+      if (status && !VALID_STATUSES.includes(status)) {
+        res.status(400).json({ message: `status must be one of: ${VALID_STATUSES.join(', ')}` });
+        return;
+    }
+    if (priority && !VALID_PRIORITIES.includes(priority)) {
+        res.status(400).json({ message: `priority must be one of: ${VALID_PRIORITIES.join(', ')}` });
+        return;
+    }
+
 
     const {rows}= await pool.query(
         `UPDATE tasks

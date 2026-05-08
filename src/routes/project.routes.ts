@@ -6,20 +6,19 @@ import {
   getProject,
   updateProject,
   deleteProject,
-  getProjectReport
+  getProjectReport,
 } from '../controllers/project.controller';
+import { asyncHandler } from '../utils/asyncHandler';
 
-const router= Router();
+const router = Router();
 
 router.use(authenticate);
 
-
-router.post('/',createProject);
-router.get('/',getProjects);
-router.get("/:id/report",getProjectReport);
-router.get('/:id',getProject);
-router.patch('/:id',updateProject);
-router.delete('/:id',deleteProject);
-
+router.post('/', asyncHandler(createProject));
+router.get('/', asyncHandler(getProjects));
+router.get('/:id/report', asyncHandler(getProjectReport));
+router.get('/:id', asyncHandler(getProject));
+router.patch('/:id', asyncHandler(updateProject));
+router.delete('/:id', asyncHandler(deleteProject));
 
 export default router;
