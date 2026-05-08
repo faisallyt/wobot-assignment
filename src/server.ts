@@ -5,6 +5,7 @@ import http from 'http';
 import app from './app';
 import {connectMongo}   from './config/mongo';
 import {pool} from './config/postgres';
+import { startOverdueJob } from './jobs/overdue.job';
 import mongoose from 'mongoose';
 
 const PORT = process.env.PORT ?? 3000;
@@ -14,7 +15,7 @@ async function start():Promise<void>{
     await pool.query('SELECT 1'); // Test PostgreSQL connection
     console.log('Connected to PostgreSQL');
 
-
+    startOverdueJob();
 
     const server =http.createServer(app);
 
@@ -37,8 +38,6 @@ async function start():Promise<void>{
 
 
 }
-
-
 
 start().catch((err)=>{
     console.error('Error starting server:', err);
