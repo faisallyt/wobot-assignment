@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/postgres';
+import { User } from '../models/User';
 
 
 export async function createProject(req:Request, res:Response):Promise<void>{
@@ -102,4 +103,69 @@ export async function deleteProject(req:Request,res:Response):Promise<void>{
 
     await pool.query(`DELETE FROM projects WHERE id=$1`,[id]);
     res.status(204).send();
+}
+
+
+export async function getProjectReport( req:Request, res:Response):Promise<void>{
+    const {id}= req.params;
+
+    const projectCheck= await pool.query(
+        `SELECT * FROM projects WHERE id = $1`,
+        [id]
+    );
+
+    if(projectCheck.rows.length===0){
+        res.status(404).json({message:'Project not found'});
+        return ;
+    }
+
+
+    const {rows:tasks}= await pool.query(
+        `SELECT * FROM tasks WHERE project_id = $1`,
+         [id]
+    );
+
+    const total = tasks.length;
+    const byStatus = { todo: 0, in_progress: 0, done: 0 };
+    let overdueCount = 0;
+
+    for (const task of tasks) {
+        byStatus[task.status as keyof typeof byStatus]++;
+        if (task.is_overdue) overdueCount++;
+    }
+
+    const completionRate = total > 0
+    ? ((byStatus.done / total) * 100).toFixed(1)
+    : '0.0';
+
+    // Only high-priority unresolved tasks need assignee hydration — keeps cross-DB calls minimal
+    const highPriorityUnresolved = tasks.filter(
+        (t) => t.priority === 'high' && t.status !== 'done'
+    );
+
+    const highPriorityWithAssignees = await Promise.all(
+        highPriorityUnresolved.map(async (task) => {
+        // Manually resolve MongoDB user from the assigned_to text field stored in PostgreSQL
+        const assignee = task.assigned_to
+            ? await User.findById(task.assigned_to).select('name email').lean()
+            : null;
+
+        return {
+            id: task.id,
+            title: task.title,
+            status: task.status,
+            due_date: task.due_date,
+            assignee: assignee ? { name: assignee.name, email: assignee.email } : null,
+        };
+        })
+    );
+
+    res.json({
+        project_id: id,
+        total_tasks: total,
+        by_status: byStatus,
+        overdue_tasks: overdueCount,
+        completion_rate_percent: Number(completionRate),
+        high_priority_unresolved: highPriorityWithAssignees,
+    });
 }
