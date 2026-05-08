@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/postgres';
 import { User } from '../models/User';
+import { computeReportStats } from '../utils/report.utils';
 
 
 export async function createProject(req:Request, res:Response):Promise<void>{
@@ -125,18 +126,8 @@ export async function getProjectReport( req:Request, res:Response):Promise<void>
          [id]
     );
 
-    const total = tasks.length;
-    const byStatus = { todo: 0, in_progress: 0, done: 0 };
-    let overdueCount = 0;
+    const { total, byStatus, overdueCount, completionRatePercent } = computeReportStats(tasks);
 
-    for (const task of tasks) {
-        byStatus[task.status as keyof typeof byStatus]++;
-        if (task.is_overdue) overdueCount++;
-    }
-
-    const completionRate = total > 0
-    ? ((byStatus.done / total) * 100).toFixed(1)
-    : '0.0';
 
     // Only high-priority unresolved tasks need assignee hydration — keeps cross-DB calls minimal
     const highPriorityUnresolved = tasks.filter(
@@ -160,12 +151,13 @@ export async function getProjectReport( req:Request, res:Response):Promise<void>
         })
     );
 
-    res.json({
+      res.json({
         project_id: id,
         total_tasks: total,
         by_status: byStatus,
         overdue_tasks: overdueCount,
-        completion_rate_percent: Number(completionRate),
+        completion_rate_percent: completionRatePercent,
         high_priority_unresolved: highPriorityWithAssignees,
     });
+
 }
